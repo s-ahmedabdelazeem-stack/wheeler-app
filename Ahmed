@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Wheeler - Smart Mobility Prototype</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #0f172a; /* Slate 900 */
+            color: #f1f5f9;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        h1, h2, h3, .brand-font {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        /* Mobile Frame Simulator */
+        #mobile-frame {
+            width: 100%;
+            max-width: 400px;
+            height: 100%;
+            max-height: 850px;
+            background-color: #1e293b; /* Slate 800 */
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+        }
+
+        @media (min-width: 450px) {
+            #mobile-frame {
+                height: 90vh;
+                border-radius: 40px;
+                border: 8px solid #334155;
+            }
+        }
+
+        /* Scrollbar Hiding */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Animations */
+        .fade-in { animation: fadeIn 0.3s ease-out forwards; }
+        .slide-up { animation: slideUp 0.3s ease-out forwards; }
+        
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        /* Custom UI Elements */
+        .input-dark {
+            background: #334155;
+            border: 1px solid #475569;
+            color: white;
+            transition: all 0.2s;
+        }
+        .input-dark:focus {
+            border-color: #38bdf8;
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #38bdf8, #0ea5e9);
+            color: white;
+            font-weight: 600;
+            transition: transform 0.1s;
+        }
+        .btn-primary:active { transform: scale(0.98); }
+
+        .btn-emerald {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            font-weight: 600;
+        }
+
+        /* Map Placeholder Pattern */
+        .map-bg {
+            background-image: radial-gradient(#334155 1px, transparent 1px);
+            background-size: 20px 20px;
+            background-color: #0f172a;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="mobile-frame">
+        <!-- Status Bar (Mock) -->
+        <div class="px-6 py-3 flex justify-between items-center text-xs text-slate-400 select-none z-50 bg-slate-800/90 backdrop-blur-sm absolute top-0 w-full">
+            <span>10:42</span>
+            <div class="flex gap-2">
+                <i class="fa-solid fa-signal"></i>
+                <i class="fa-solid fa-wifi"></i>
+                <i class="fa-solid fa-battery-three-quarters"></i>
+            </div>
+        </div>
+
+        <!-- Dynamic App Content -->
+        <div id="app-content" class="flex-1 flex flex-col relative pt-10 h-full overflow-hidden">
+            <!-- Content injected via JS -->
+        </div>
+
+        <!-- Bottom Navigation (Hidden on Login) -->
+        <div id="bottom-nav" class="bg-slate-900 border-t border-slate-700 p-4 flex justify-around items-center hidden z-50">
+            <button onclick="router('home')" class="nav-item text-sky-400 flex flex-col items-center gap-1">
+                <i class="fa-solid fa-map-location-dot text-xl"></i>
+                <span class="text-[10px]">Trips</span>
+            </button>
+            <button onclick="router('wallet')" class="nav-item text-slate-500 hover:text-emerald-400 transition flex flex-col items-center gap-1">
+                <i class="fa-solid fa-wallet text-xl"></i>
+                <span class="text-[10px]">Wallet</span>
+            </button>
+            <button onclick="router('activity')" class="nav-item text-slate-500 hover:text-sky-400 transition flex flex-col items-center gap-1">
+                <i class="fa-solid fa-clock-rotate-left text-xl"></i>
+                <span class="text-[10px]">Activity</span>
+            </button>
+            <button onclick="router('profile')" class="nav-item text-slate-500 hover:text-sky-400 transition flex flex-col items-center gap-1">
+                <i class="fa-solid fa-user text-xl"></i>
+                <span class="text-[10px]">Profile</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Notification Overlay -->
+    <div id="notification-area" class="absolute top-16 left-0 right-0 px-4 pointer-events-none z-50 flex flex-col gap-2 items-center"></div>
+
+    <script>
+        // --- State Management ---
+        const state = {
+            user: {
+                name: "Karim",
+                balance: 45.50,
+                donations: 12.00, // For Magdi Yacoub Heart Center
+                type: 'rider' // or 'driver'
+            },
+            currentRoute: null,
+            selectedRide: null,
+            isWomenOnly: false
+        };
+
+        // --- Mock Data ---
+        const locations = [
+            "Ramses Station", "6th of October", "Maadi", "New Cairo", "Nasr City", "Haram"
+        ];
+
+        const availableRides = [
+            { id: 1, type: 'standard', name: 'Microbus #402', driver: 'Hassan', rating: 4.8, seats: 3, price: 7.50, time: '5 min', route: 'Direct' },
+            { id: 2, type: 'standard', name: 'Bus #110', driver: 'Mahmoud', rating: 4.5, seats: 12, price: 5.00, time: '12 min', route: 'Stops: 4' },
+            { id: 3, type: 'premium', name: 'Wheeler Plus', driver: 'Ahmed', rating: 4.9, seats: 2, price: 15.00, time: '2 min', route: 'AC • Direct' },
+            { id: 4, type: 'women', name: 'Ladies Only', driver: 'Sarah', rating: 5.0, seats: 4, price: 8.00, time: '8 min', route: 'Safe • Direct' }
+        ];
+
+        // --- Router ---
+        function router(route, params = null) {
+            const app = document.getElementById('app-content');
+            const nav = document.getElementById('bottom-nav');
+            
+            // Clear content
+            app.innerHTML = '';
+
+            // Handle Nav Visibility
+            if (['login', 'splash', 'ride-active'].includes(route)) {
+                nav.classList.add('hidden');
+            } else {
+                nav.classList.remove('hidden');
+                updateActiveNav(route);
+            }
+
+            // Render Views
+            switch(route) {
+                case 'splash': renderSplash(); break;
+                case 'login': renderLogin(); break;
+                case 'home': renderHome(); break;
+                case 'search': renderSearch(params); break;
+                case 'booking': renderBooking(params); break;
+                case 'ride-active': renderActiveRide(params); break;
+                case 'wallet': renderWallet(); break;
+                case 'profile': renderProfile(); break;
+                default: renderHome();
+            }
+        }
+
+        function updateActiveNav(activeRoute) {
+            document.querySelectorAll('.nav-item').forEach(el => {
+                el.className = `nav-item flex flex-col items-center gap-1 ${el.getAttribute('onclick').includes(activeRoute) ? 'text-sky-400' : 'text-slate-500 hover:text-emerald-400'}`;
+            });
+        }
+
+        // --- Views ---
+
+        function renderSplash() {
+            const app = document.getElementById('app-content');
+            app.innerHTML = `
+                <div class="h-full flex flex-col justify-center items-center bg-slate-900 fade-in">
+                    <div class="w-24 h-24 rounded-full border-4 border-emerald-500 flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(16,185,129,0.3)]">
+                        <i class="fa-solid fa-location-arrow text-5xl text-sky-400"></i>
+                    </div>
+                    <h1 class="text-5xl font-bold text-white tracking-tighter mb-2">WHEELER</h1>
+                    <p class="text-slate-400 text-lg">Move Smart.</p>
+                </div>
+            `;
+            setTimeout(() => router('login'), 2000);
+        }
+
+        function renderLogin() {
+            const app = document.getElementById('app-content');
+            app.innerHTML = `
+                <div class="h-full flex flex-col justify-end p-8 bg-slate-900 fade-in relative overflow-hidden">
+                     <!-- Background Blob -->
+                    <div class="absolute top-0 left-0 w-full h-[60%] bg-gradient-to-b from-sky-900/20 to-transparent rounded-b-full scale-150 -translate-y-20"></div>
+
+                    <div class="relative z-10 mb-10">
+                        <h2 class="text-4xl font-bold mb-2">Welcome<br><span class="text-sky-400">Back!</span></h2>
+                        <p class="text-slate-400 mb-8">Organizing urban transportation for a better Egypt.</p>
+
+                        <div class="space-y-4">
+                            <!-- Google Button Styled like Original -->
+                            <button onclick="router('home')" class="bg-white text-slate-800 w-full py-4 rounded-xl shadow-lg flex items-center justify-center gap-3 hover:bg-gray-100 transition relative overflow-hidden group">
+                                <i class="fa-brands fa-google text-xl text-red-500"></i>
+                                <span class="font-bold">Continue with Google</span>
+                            </button>
+                            
+                            <button onclick="router('home')" class="bg-slate-800 text-white border border-slate-700 w-full py-4 rounded-xl hover:bg-slate-700 transition">
+                                I'm a Driver
+                            </button>
+                        </div>
+
+                        <p class="text-center text-slate-500 text-sm mt-8">By continuing, you agree to our Terms & Privacy Policy.</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderHome() {
+            const app = document.getElementById('app-content');
+            app.innerHTML = `
+                <div class="flex-1 flex flex-col relative bg-slate-900">
+                    <!-- Header -->
+                    <div class="p-6 pb-2">
+                        <div class="flex justify-between items-center mb-6">
+                            <div>
+                                <h3 class="text-slate-400 text-sm">Good Morning,</h3>
+                                <h2 class="text-2xl font-bold text-white">${state.user.name}</h2>
+                            </div>
+                            <div onclick="router('profile')" class="w-10 h-10 rounded-full bg-slate-700 border border-emerald-500 overflow-hidden cursor-pointer">
+                                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Karim" alt="Avatar">
+                            </div>
+                        </div>
+
+                        <!-- Balance Card -->
+                        <div class="bg-gradient-to-r from-slate-800 to-slate-700 p-4 rounded-2xl border border-slate-600 shadow-lg mb-6 flex justify-between items-center">
+                            <div>
+                                <p class="text-xs text-slate-400 mb-1">Wallet Balance</p>
+                                <p class="text-2xl font-bold font-mono text-emerald-400">${state.user.balance.toFixed(2)} EGP</p>
+                            </div>
+                            <button class="bg-slate-900 p-2 rounded-lg text-sky-400 hover:text-white transition">
+                                <i class="fa-solid fa-plus"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Map Area (Interactive-ish) -->
+                    <div class="flex-1 bg-slate-800 rounded-t-[30px] p-6 relative shadow-[0_-10px_40px_rgba(0,0,0,0.3)] slide-up">
+                        <div class="w-12 h-1 bg-slate-600 rounded-full mx-auto mb-6"></div>
+                        
+                        <h3 class="text-lg font-bold mb-4">Where to?</h3>
+
+                        <!-- Search Box -->
+                        <div class="space-y-3 relative z-10">
+                            <div class="flex items-center bg-slate-900 p-4 rounded-xl border border-slate-700">
+                                <i class="fa-solid fa-circle-dot text-emerald-500 mr-3 text-xs"></i>
+                                <input type="text" value="Current Location" class="bg-transparent w-full text-slate-400 text-sm outline-none" readonly>
+                            </div>
+                            <div class="flex items-center bg-slate-900 p-4 rounded-xl border border-slate-700 focus-within:border-sky-500 transition shadow-lg">
+                                <i class="fa-solid fa-location-dot text-sky-500 mr-3 text-lg"></i>
+                                <select id="destination-select" class="bg-transparent w-full text-white font-medium outline-none appearance-none">
+                                    <option value="" disabled selected>Select Destination</option>
+                                    ${locations.map(loc => `<option class="bg-slate-800" value="${loc}">${loc}</option>`).join('')}
+                                </select>
+                                <i class="fa-solid fa-chevron-down text-slate-500 text-xs"></i>
+                            </div>
+                        </div>
+
+                        <!-- Saved Places -->
+                        <div class="mt-6">
+                            <h4 class="text-xs text-slate-500 font-bold uppercase tracking-wider mb-3">Saved Places</h4>
+                            <div class="grid grid-cols-2 gap-3">
+                                <button onclick="selectDestination('University')" class="bg-slate-700/50 p-3 rounded-xl flex items-center gap-3 hover:bg-slate-700 transition text-left">
+                                    <div class="w-8 h-8 rounded-full bg-sky-500/20 flex items-center justify-center text-sky-400"><i class="fa-solid fa-graduation-cap"></i></div>
+                                    <div>
+                                        <p class="text-sm font-bold">University</p>
+                                        <p class="text-xs text-slate-400">Giza Campus</p>
+                                    </div>
+                                </button>
+                                <button onclick="selectDestination('Work')" class="bg-slate-700/50 p-3 rounded-xl flex items-center gap-3 hover:bg-slate-700 transition text-left">
+                                    <div class="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400"><i class="fa-solid fa-briefcase"></i></div>
+                                    <div>
+                                        <p class="text-sm font-bold">Work</p>
+                                        <p class="text-xs text-slate-400">Smart Village</p>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Action Button -->
+                        <button onclick="startSearch()" class="absolute bottom-6 left-6 right-6 btn-primary py-4 rounded-xl shadow-lg text-lg flex items-center justify-center gap-2">
+                            Find Ride <i class="fa-solid fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function selectDestination(dest) {
+            const select = document.getElementById('destination-select');
+            // Simply simulating selection
+            showNotification(`Selected: ${dest}`);
+            setTimeout(startSearch, 500);
+        }
+
+        function startSearch() {
+            const select = document.getElementById('destination-select');
+            const dest = select ? select.value : 'University';
+            if (!dest && !select.value) {
+                showNotification("Please select a destination", "error");
+                return;
+            }
+            
+            const btn = document.querySelector('.btn-primary');
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Searching...';
+            
+            setTimeout(() => {
+                router('search', { destination: dest || 'University' });
+            }, 1000);
+        }
+
+        function renderSearch(params) {
+            const app = document.getElementById('app-content');
+            const rides = state.isWomenOnly 
+                ? availableRides.filter(r => r.type === 'women') 
+                : availableRides;
+
+            app.innerHTML = `
+                <div class="flex-1 flex flex-col bg-slate-900 h-full">
+                    <!-- Top Bar -->
+                    <div class="p-6 flex items-center gap-4">
+                        <button onclick="router('home')" class="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center text-white hover:bg-slate-700">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                        <div>
+                            <p class="text-xs text-slate-400">Going to</p>
+                            <h2 class="text-xl font-bold">${params.destination}</h2>
+                        </div>
+                    </div>
+
+                    <!-- Filters -->
+                    <div class="px-6 mb-4 flex gap-3 overflow-x-auto no-scrollbar">
+                        <button onclick="toggleFilter('women')" class="px-4 py-2 rounded-full text-sm font-medium border transition whitespace-nowrap ${state.isWomenOnly ? 'bg-pink-600 border-pink-600 text-white' : 'border-slate-700 text-slate-400 hover:border-pink-500 hover:text-pink-500'}">
+                            <i class="fa-solid fa-venus mr-1"></i> Ladies Only
+                        </button>
+                        <button class="px-4 py-2 rounded-full text-sm font-medium border border-slate-700 text-slate-400 hover:border-emerald-500 hover:text-emerald-500 transition whitespace-nowrap">
+                            <i class="fa-solid fa-bolt mr-1"></i> Fastest
+                        </button>
+                        <button class="px-4 py-2 rounded-full text-sm font-medium border border-slate-700 text-slate-400 hover:border-sky-500 hover:text-sky-500 transition whitespace-nowrap">
+                            <i class="fa-solid fa-tag mr-1"></i> Cheapest
+                        </button>
+                    </div>
+
+                    <!-- Results List -->
+                    <div class="flex-1 overflow-y-auto px-6 pb-20 space-y-4">
+                        ${rides.length === 0 ? '<div class="text-center text-slate-500 mt-10">No rides available with current filters.</div>' : ''}
+                        
+                        ${rides.map(ride => `
+                            <div onclick="router('booking', { rideId: ${ride.id}, destination: '${params.destination}' })" class="bg-slate-800 p-4 rounded-2xl border border-slate-700 hover:border-sky-500 transition cursor-pointer group animate-fade-in relative overflow-hidden">
+                                ${ride.type === 'premium' ? '<div class="absolute top-0 right-0 bg-sky-500 text-white text-[10px] font-bold px-2 py-1 rounded-bl-lg">PREMIUM</div>' : ''}
+                                ${ride.type === 'women' ? '<div class="absolute top-0 right-0 bg-pink-500 text-white text-[10px] font-bold px-2 py-1 rounded-bl-lg">WOMEN ONLY</div>' : ''}
+                                
+                                <div class="flex justify-between items-start mb-4">
+                                    <div class="flex gap-3">
+                                        <div class="w-12 h-12 rounded-xl bg-slate-700 flex items-center justify-center text-2xl">
+                                            ${ride.type === 'standard' ? '🚌' : ride.type === 'women' ? '🌸' : '🚐'}
+                                        </div>
+                                        <div>
+                                            <h3 class="font-bold text-lg group-hover:text-sky-400 transition">${ride.name}</h3>
+                                            <div class="flex items-center gap-2 text-xs text-slate-400">
+                                                <span class="flex items-center text-yellow-400"><i class="fa-solid fa-star mr-1"></i> ${ride.rating}</span>
+                                                <span>• ${ride.driver}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="text-right">
+                                        <p class="text-xl font-bold font-mono text-emerald-400">${ride.price.toFixed(2)}</p>
+                                        <p class="text-xs text-slate-400">EGP</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-between pt-4 border-t border-slate-700/50">
+                                    <div class="flex gap-4">
+                                        <div class="text-center">
+                                            <p class="text-[10px] text-slate-500 uppercase">ETA</p>
+                                            <p class="font-bold text-sky-400">${ride.time}</p>
+                                        </div>
+                                        <div class="text-center">
+                                            <p class="text-[10px] text-slate-500 uppercase">Seats</p>
+                                            <p class="font-bold ${ride.seats < 3 ? 'text-red-400' : 'text-white'}">${ride.seats} Left</p>
+                                        </div>
+                                    </div>
+                                    <button class="bg-slate-700 text-white px-4 py-2 rounded-lg text-sm font-medium group-hover:bg-sky-500 transition">
+                                        Book
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function toggleFilter(filter) {
+            if (filter === 'women') {
+                state.isWomenOnly = !state.isWomenOnly;
+                // Re-render current view with new filter
+                const dest = document.querySelector('h2').innerText;
+                renderSearch({ destination: dest });
+            }
+        }
+
+        function renderBooking(params) {
+            const ride = availableRides.find(r => r.id === params.rideId);
+            const app = document.getElementById('app-content');
+
+            app.innerHTML = `
+                <div class="flex-1 flex flex-col bg-slate-900 h-full relative">
+                    <!-- Map Background -->
+                    <div class="h-1/2 w-full map-bg relative overflow-hidden">
+                        <!-- Simulated Route Line -->
+                        <svg class="absolute top-0 left-0 w-full h-full" style="opacity: 0.5;">
+                            <path d="M100,300 Q200,150 300,100" stroke="#38bdf8" stroke-width="4" fill="none" stroke-dasharray="10 5" />
+                            <circle cx="100" cy="300" r="8" fill="#10b981" />
+                            <circle cx="300" cy="100" r="8" fill="#38bdf8" />
+                        </svg>
+                        
+                        <!-- Back Button -->
+                        <button onclick="router('search', {destination: '${params.destination}'})" class="absolute top-6 left-6 w-10 h-10 rounded-full bg-slate-900/80 backdrop-blur text-white flex items-center justify-center z-10 hover:bg-slate-800">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                    </div>
+
+                    <!-- Bottom Sheet -->
+                    <div class="flex-1 bg-slate-800 rounded-t-[30px] p-8 -mt-10 relative shadow-2xl flex flex-col slide-up">
+                        <div class="w-12 h-1 bg-slate-600 rounded-full mx-auto mb-6"></div>
+                        
+                        <div class="flex justify-between items-start mb-6">
+                            <div>
+                                <h2 class="text-2xl font-bold mb-1">${ride.name}</h2>
+                                <p class="text-slate-400 text-sm">To ${params.destination}</p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-2xl font-bold text-emerald-400 font-mono">${ride.price.toFixed(2)} EGP</p>
+                                <!-- Google Maps Link -->
+                                <a href="https://www.google.com/maps/dir/?api=1&destination=${params.destination}" target="_blank" class="text-sky-400 text-xs underline hover:text-sky-300 block mt-1">View on Google Maps</a>
+                            </div>
+                        </div>
+
+                        <!-- Info Grid -->
+                        <div class="grid grid-cols-2 gap-4 mb-6">
+                            <div class="bg-slate-900 p-3 rounded-xl border border-slate-700">
+                                <p class="text-xs text-slate-500 mb-1">Driver</p>
+                                <div class="flex items-center gap-2">
+                                    <div class="w-6 h-6 rounded-full bg-slate-700 text-xs flex items-center justify-center">
+                                        <i class="fa-solid fa-user"></i>
+                                    </div>
+                                    <span class="font-medium text-sm">${ride.driver}</span>
+                                </div>
+                            </div>
+                            <div class="bg-slate-900 p-3 rounded-xl border border-slate-700">
+                                <p class="text-xs text-slate-500 mb-1">Vehicle Plate</p>
+                                <span class="font-mono text-sky-400 text-sm">ABC 1234</span>
+                            </div>
+                        </div>
+
+                        <!-- Donation Badge -->
+                        <div class="bg-emerald-900/30 border border-emerald-500/30 p-3 rounded-xl mb-auto flex items-center gap-3">
+                            <i class="fa-solid fa-heart text-red-500 animate-pulse"></i>
+                            <p class="text-xs text-emerald-200">
+                                <span class="font-bold">Community Impact:</span> 0.50 EGP of this ride goes to Magdi Yacoub Heart Center.
+                            </p>
+                        </div>
+
+                        <!-- Confirm Button -->
+                        <button onclick="confirmRide(${ride.id})" class="w-full btn-emerald py-4 rounded-xl text-lg shadow-lg shadow-emerald-500/20 mt-4 flex justify-center items-center gap-2 group">
+                            Confirm Booking <i class="fa-solid fa-check group-hover:scale-125 transition"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function confirmRide(rideId) {
+            const btn = document.querySelector('.btn-emerald');
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+            btn.classList.add('opacity-75', 'cursor-not-allowed');
+            
+            // Simulating API call
+            setTimeout(() => {
+                state.user.balance -= 7.50; // Deduct generic amount
+                state.user.donations += 0.50;
+                router('ride-active', { rideId });
+            }, 1500);
+        }
+
+        function renderActiveRide(params) {
+            const app = document.getElementById('app-content');
+            app.innerHTML = `
+                <div class="h-full flex flex-col bg-slate-900 relative">
+                    <!-- Live Map (Mock) -->
+                    <div class="flex-1 map-bg relative">
+                        <div class="absolute inset-0 flex items-center justify-center">
+                            <div class="relative">
+                                <div class="w-40 h-40 bg-sky-500/10 rounded-full animate-ping absolute top-0 left-0"></div>
+                                <div class="w-40 h-40 bg-sky-500/10 rounded-full animate-ping absolute top-0 left-0" style="animation-delay: 0.5s"></div>
+                                <div class="w-12 h-12 bg-sky-500 border-4 border-slate-900 rounded-full flex items-center justify-center text-white relative z-10 shadow-xl">
+                                    <i class="fa-solid fa-van-shuttle"></i>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Floating Status -->
+                        <div class="absolute top-10 left-1/2 -translate-x-1/2 bg-slate-800/90 backdrop-blur px-6 py-2 rounded-full border border-sky-500/30 shadow-xl">
+                            <p class="text-sky-400 font-bold text-sm"><i class="fa-solid fa-circle fa-beat-fade text-[10px] mr-2"></i>Driver Arriving</p>
+                        </div>
+                    </div>
+
+                    <!-- Driver Card -->
+                    <div class="bg-slate-800 p-6 rounded-t-[30px] shadow-2xl z-10 border-t border-slate-700">
+                        <div class="flex justify-between items-center mb-6">
+                            <div class="flex gap-4 items-center">
+                                <div class="w-14 h-14 rounded-full bg-slate-600 border-2 border-emerald-500 overflow-hidden">
+                                     <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Hassan" alt="Driver">
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-lg">Hassan</h3>
+                                    <p class="text-slate-400 text-sm">Microbus #402 • <span class="text-yellow-400"><i class="fa-solid fa-star"></i> 4.8</span></p>
+                                </div>
+                            </div>
+                            <div class="flex gap-2">
+                                <button class="w-10 h-10 rounded-full bg-slate-700 text-emerald-400 hover:bg-slate-600 flex items-center justify-center"><i class="fa-solid fa-phone"></i></button>
+                                <button class="w-10 h-10 rounded-full bg-slate-700 text-sky-400 hover:bg-slate-600 flex items-center justify-center"><i class="fa-solid fa-comment-dots"></i></button>
+                            </div>
+                        </div>
+
+                        <div class="flex gap-4 mb-6">
+                            <div class="flex-1 bg-slate-900 p-3 rounded-xl border border-slate-700 text-center">
+                                <p class="text-xs text-slate-500 uppercase">Arriving In</p>
+                                <p class="text-xl font-bold text-white">4 min</p>
+                            </div>
+                            <div class="flex-1 bg-slate-900 p-3 rounded-xl border border-slate-700 text-center">
+                                <p class="text-xs text-slate-500 uppercase">OTP Code</p>
+                                <p class="text-xl font-bold text-emerald-400 tracking-widest">8520</p>
+                            </div>
+                        </div>
+
+                        <button onclick="router('home')" class="w-full bg-red-500/10 text-red-400 border border-red-500/50 py-3 rounded-xl font-medium hover:bg-red-500 hover:text-white transition">
+                            Cancel Ride
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderProfile() {
+            const app = document.getElementById('app-content');
+            app.innerHTML = `
+                <div class="flex-1 flex flex-col bg-slate-900 p-6 overflow-y-auto">
+                    <h2 class="text-2xl font-bold mb-6">My Profile</h2>
+                    
+                    <div class="flex items-center gap-4 mb-8 bg-slate-800 p-4 rounded-2xl border border-slate-700">
+                        <div class="w-16 h-16 rounded-full bg-slate-600 border-2 border-sky-500 overflow-hidden">
+                             <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Karim" alt="Avatar">
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-xl">${state.user.name}</h3>
+                            <p class="text-slate-400 text-sm">+20 123 456 7890</p>
+                        </div>
+                        <button class="ml-auto text-sky-400"><i class="fa-solid fa-pen-to-square"></i></button>
+                    </div>
+
+                    <!-- Impact Card -->
+                    <div class="bg-gradient-to-br from-emerald-900 to-slate-900 p-6 rounded-2xl border border-emerald-500/30 mb-6 relative overflow-hidden">
+                        <div class="absolute -right-4 -bottom-4 text-9xl text-emerald-500/10"><i class="fa-solid fa-hand-holding-heart"></i></div>
+                        <h3 class="font-bold text-emerald-400 mb-2">Community Impact</h3>
+                        <p class="text-slate-300 text-sm mb-4">Your rides help support the Magdi Yacoub Heart Center.</p>
+                        <div class="flex items-end gap-2">
+                            <span class="text-3xl font-bold text-white">${state.user.donations.toFixed(2)}</span>
+                            <span class="text-sm text-emerald-400 mb-1">EGP Donated</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <button class="w-full bg-slate-800 p-4 rounded-xl flex items-center justify-between hover:bg-slate-700 transition">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center"><i class="fa-solid fa-clock-rotate-left"></i></div>
+                                <span>Ride History</span>
+                            </div>
+                            <i class="fa-solid fa-chevron-right text-slate-500 text-xs"></i>
+                        </button>
+                        <button class="w-full bg-slate-800 p-4 rounded-xl flex items-center justify-between hover:bg-slate-700 transition">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center"><i class="fa-solid fa-credit-card"></i></div>
+                                <span>Payment Methods</span>
+                            </div>
+                            <i class="fa-solid fa-chevron-right text-slate-500 text-xs"></i>
+                        </button>
+                        <button class="w-full bg-slate-800 p-4 rounded-xl flex items-center justify-between hover:bg-slate-700 transition">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-slate-500/20 text-slate-400 flex items-center justify-center"><i class="fa-solid fa-gear"></i></div>
+                                <span>Settings</span>
+                            </div>
+                            <i class="fa-solid fa-chevron-right text-slate-500 text-xs"></i>
+                        </button>
+                         <button onclick="router('login')" class="w-full bg-red-500/10 p-4 rounded-xl flex items-center justify-between hover:bg-red-500 hover:text-white transition text-red-400 mt-4">
+                            <div class="flex items-center gap-3">
+                                <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                                <span>Log Out</span>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function renderWallet() {
+             const app = document.getElementById('app-content');
+            app.innerHTML = `
+                <div class="flex-1 flex flex-col bg-slate-900 p-6">
+                     <h2 class="text-2xl font-bold mb-6">Wallet</h2>
+                     <div class="flex flex-col items-center justify-center flex-1 text-slate-500">
+                        <i class="fa-solid fa-wallet text-6xl mb-4 text-slate-700"></i>
+                        <p>Coming Soon in Prototype v2</p>
+                        <button onclick="router('home')" class="mt-6 text-sky-400 hover:underline">Go Home</button>
+                     </div>
+                </div>
+            `;
+        }
+
+        // --- Notifications ---
+        function showNotification(message, type = 'success') {
+            const container = document.getElementById('notification-area');
+            const el = document.createElement('div');
+            
+            const colors = type === 'success' ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white';
+            const icon = type === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation';
+
+            el.className = `${colors} px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 text-sm font-medium animate-fade-in`;
+            el.innerHTML = `<i class="fa-solid ${icon}"></i> ${message}`;
+            
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        }
+
+        // --- Init ---
+        // Start at Splash Screen
+        router('splash');
+
+    </script>
+</body>
+</html>
